@@ -1,0 +1,428 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Analysis Results{% endblock %}
+
+{% block content %}
+<section class="dashboard-container">
+    <div class="dashboard-header">
+        <h1>📊 Analysis Dashboard</h1>
+        <div class="dashboard-actions">
+            <button class="btn btn-secondary" onclick="exportPDF()">📥 Export Report (PDF)</button>
+            <button class="btn btn-secondary" onclick="window.location.href='/'">↻ Analyze Another</button>
+        </div>
+    </div>
+
+    <!-- Summary Metrics -->
+    <div class="metrics-grid">
+        <div class="metric-card">
+            <div class="metric-label">Grammar Quality</div>
+            <div class="metric-value" id="metricGrammar">--</div>
+            <div class="metric-unit">/100</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Structure Score</div>
+            <div class="metric-value" id="metricStructure">--</div>
+            <div class="metric-unit">%</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Novelty</div>
+            <div class="metric-value" id="metricNovelty">--</div>
+            <div class="metric-unit">/1.0</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Logical Flow</div>
+            <div class="metric-value" id="metricFlow">--</div>
+            <div class="metric-unit">/100</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Claim Consistency</div>
+            <div class="metric-value" id="metricConsistency">--</div>
+            <div class="metric-unit">/100</div>
+        </div>
+        <div class="metric-card readiness-card">
+            <div class="metric-label">Readiness Level</div>
+            <div class="metric-value" id="metricReadiness" style="font-size: 1.2rem;">--</div>
+            <div class="metric-badge" id="readinessBadge"></div>
+        </div>
+    </div>
+
+    <!-- Progress Ring -->
+    <div class="readiness-section">
+        <h2>📈 Overall Readiness Score</h2>
+        <div class="readiness-container">
+            <svg class="progress-ring" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="50" fill="none" stroke="#e5e7eb" stroke-width="8"/>
+                <circle cx="60" cy="60" r="50" fill="none" stroke="#3b82f6" stroke-width="8" 
+                        id="progressRing" stroke-dasharray="314" stroke-dashoffset="314"
+                        stroke-linecap="round"/>
+            </svg>
+            <div class="readiness-text">
+                <div class="readiness-score" id="finalScore">--</div>
+                <div class="readiness-label">Publication Readiness</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts Row 1 -->
+    <div class="charts-row">
+        <div class="chart-container">
+            <h3>Quality Metrics Distribution</h3>
+            <canvas id="barChart"></canvas>
+        </div>
+        <div class="chart-container">
+            <h3>Paper Strength Composition</h3>
+            <canvas id="pieChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Charts Row 2 -->
+    <div class="charts-row">
+        <div class="chart-container">
+            <h3>Evaluation Dimensions</h3>
+            <canvas id="radarChart"></canvas>
+        </div>
+        <div class="chart-container">
+            <h3>Section Completeness</h3>
+            <div id="sectionChart"></div>
+        </div>
+    </div>
+
+    <!-- Rubric Breakdown -->
+    <div class="rubric-section">
+        <h2>📋 Detailed Rubric Evaluation</h2>
+        <div class="rubric-container" id="rubricContainer"></div>
+    </div>
+
+    <!-- Logical Flow Analysis -->
+    <div class="flow-section">
+        <h2>🔄 Logical Flow & Coherence</h2>
+        <div class="flow-rating" id="flowRating"></div>
+        <div class="flow-details" id="flowDetails"></div>
+    </div>
+
+    <!-- Claim-Evidence Issues -->
+    <div class="issues-section">
+        <h2>⚠️ Key Issues & Suggestions</h2>
+        <div class="issues-container" id="issuesContainer"></div>
+    </div>
+
+    <!-- Journal Recommendations -->
+    <div class="journal-section">
+        <h2>📚 Journal Recommendations</h2>
+        <div class="journal-card" id="journalCard"></div>
+    </div>
+
+    <!-- Improvement Roadmap -->
+    <div class="roadmap-section">
+        <h2>🛣️ Improvement Roadmap</h2>
+        <div class="roadmap-container" id="roadmapContainer"></div>
+    </div>
+
+    <!-- Explainability -->
+    <div class="explainability-section">
+        <h2>🧠 How We Evaluate Your Paper</h2>
+        <details class="explainability-item">
+            <summary>Grammar & Language Quality</summary>
+            <p>Uses LanguageTool and spaCy NLP to detect grammatical errors, style issues, and language quality metrics.</p>
+        </details>
+        <details class="explainability-item">
+            <summary>Structural Completeness</summary>
+            <p>Checks for presence of standard academic sections: Abstract, Introduction, Methodology, Results, and Conclusion.</p>
+        </details>
+        <details class="explainability-item">
+            <summary>Novelty & Innovation</summary>
+            <p>Employs sentence embeddings (SentenceTransformer) and ChromaDB to compare your paper against reference collections.</p>
+        </details>
+        <details class="explainability-item">
+            <summary>Logical Flow Analysis</summary>
+            <p>Evaluates alignment between objective→methodology, methodology→results, and results→conclusion sections.</p>
+        </details>
+        <details class="explainability-item">
+            <summary>Claim-Evidence Checker</summary>
+            <p>Identifies strong claims without citations or sufficient quantitative evidence supporting them.</p>
+        </details>
+        <details class="explainability-item">
+            <summary>Journal Recommendation ML Model</summary>
+            <p>Trained on real journal metrics (SJR, CiteScore, H-index) to predict suitable research domains and venues.</p>
+        </details>
+    </div>
+
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let analysisData = JSON.parse(sessionStorage.getItem('analysisData') || '{}');
+
+if (Object.keys(analysisData).length === 0) {
+    document.body.innerHTML = '<div style="text-align: center; padding: 50px;"><h2>No analysis data found.</h2><a href="/">Upload a paper to get started</a></div>';
+} else {
+    initializeDashboard();
+}
+
+function initializeDashboard() {
+    // Update metrics
+    document.getElementById('metricGrammar').textContent = analysisData.scores.grammar.toFixed(1);
+    document.getElementById('metricStructure').textContent = analysisData.scores.structure.toFixed(1);
+    document.getElementById('metricNovelty').textContent = analysisData.scores.novelty.toFixed(2);
+    document.getElementById('metricFlow').textContent = analysisData.scores.flow.toFixed(1);
+    document.getElementById('metricConsistency').textContent = analysisData.scores.consistency.toFixed(1);
+    document.getElementById('metricReadiness').textContent = analysisData.readiness_level;
+    
+    // Readiness badge
+    const badge = analysisData.readiness_badge;
+    document.getElementById('readinessBadge').style.backgroundColor = badge.color;
+    document.getElementById('readinessBadge').textContent = badge.icon;
+    
+    // Progress ring
+    const finalScore = analysisData.scores.final_readiness;
+    const circumference = 314;
+    const offset = circumference - (finalScore / 100) * circumference;
+    document.getElementById('progressRing').style.strokeDashoffset = offset;
+    document.getElementById('finalScore').textContent = finalScore.toFixed(1) + '%';
+    
+    // Charts
+    initializeCharts();
+    
+    // Rubric breakdown
+    initializeRubric();
+    
+    // Flow analysis
+    initializeFlow();
+    
+    // Issues
+    initializeIssues();
+    
+    // Journal recommendation
+    initializeJournal();
+    
+    // Improvement roadmap
+    initializeRoadmap();
+}
+
+function initializeCharts() {
+    const scores = analysisData.scores;
+    
+    // Bar chart
+    const barCtx = document.getElementById('barChart').getContext('2d');
+    new Chart(barCtx, {
+        type: 'bar',
+        data: {
+            labels: ['Grammar', 'Structure', 'Novelty×100', 'Flow', 'Consistency'],
+            datasets: [{
+                label: 'Score',
+                data: [scores.grammar, scores.structure, scores.novelty*100, scores.flow, scores.consistency],
+                backgroundColor: ['#3b82f6', '#8b5cf6', '#ec4899', '#10b981', '#f59e0b'],
+            }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: { x: { max: 100 } }
+        }
+    });
+    
+    // Pie chart
+    const pieCtx = document.getElementById('pieChart').getContext('2d');
+    new Chart(pieCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Language Quality', 'Structural Quality', 'Needs Improvement'],
+            datasets: [{
+                data: [scores.grammar, scores.structure, Math.max(0, 100 - (scores.grammar + scores.structure)/2)],
+                backgroundColor: ['#3b82f6', '#8b5cf6', '#fca5a5']
+            }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+    });
+    
+    // Radar chart for rubric dimensions
+    const rubric = analysisData.rubric_breakdown.scores;
+    const radarCtx = document.getElementById('radarChart').getContext('2d');
+    new Chart(radarCtx, {
+        type: 'radar',
+        data: {
+            labels: Object.keys(rubric).map(k => k.replace(/_/g, ' ').toUpperCase()),
+            datasets: [{
+                label: 'Your Paper',
+                data: Object.values(rubric),
+                borderColor: '#3b82f6',
+                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+            }]
+        },
+        options: { responsive: true, scales: { r: { max: 100 } } }
+    });
+    
+    // Section completeness
+    const sections = analysisData.sections;
+    const sectionData = {
+        x: sections.present,
+        y: Array(sections.present.length).fill(1),
+        type: 'bar',
+        marker: { color: '#10b981' }
+    };
+    const missingData = {
+        x: sections.missing,
+        y: Array(sections.missing.length).fill(1),
+        type: 'bar',
+        marker: { color: '#ef4444' }
+    };
+    Plotly.newPlot('sectionChart', [sectionData, missingData], {
+        title: 'Section Presence',
+        barmode: 'stack',
+        yaxis: { showticklabels: false },
+    });
+}
+
+function initializeRubric() {
+    const rubric = analysisData.rubric_breakdown;
+    const html = Object.keys(rubric.scores).map((dim, idx) => {
+        const score = rubric.scores[dim];
+        const explanations = rubric.explanations[dim] || [];
+        const percent = (score / 100) * 100;
+        
+        return `
+            <div class="rubric-item">
+                <div class="rubric-header">
+                    <span class="rubric-name">${dim.replace(/_/g, ' ').toUpperCase()}</span>
+                    <span class="rubric-score">${score.toFixed(1)}/100</span>
+                </div>
+                <div class="rubric-bar">
+                    <div class="rubric-fill" style="width: ${percent}%; background: ${getColorForScore(score)};"></div>
+                </div>
+                <ul class="rubric-feedback">
+                    ${explanations.map(exp => `<li>${exp}</li>`).join('')}
+                </ul>
+            </div>
+        `;
+    }).join('');
+    
+    document.getElementById('rubricContainer').innerHTML = html;
+}
+
+function initializeFlow() {
+    const flow = analysisData.flow;
+    const ratingClass = flow.rating.toLowerCase().replace(' ', '-');
+    
+    let html = `<div class="flow-rating-badge ${ratingClass}">${flow.rating}</div>`;
+    html += `<p><strong>Flow Score: ${flow.score}/100</strong></p>`;
+    
+    const details = flow.details || {};
+    for (const [key, val] of Object.entries(details)) {
+        html += `
+            <div class="flow-detail-item">
+                <h4>${key.replace(/_/g, ' ').toUpperCase()}</h4>
+                <p><strong>Score: ${val.score}/100 ${val.aligned ? '✓' : '✗'}</strong></p>
+                <ul>${val.issues.map(iss => `<li>${iss}</li>`).join('')}</ul>
+            </div>
+        `;
+    }
+    
+    document.getElementById('flowRating').innerHTML = html;
+}
+
+function initializeIssues() {
+    const issues = analysisData.consistency.issues || [];
+    
+    if (issues.length === 0) {
+        document.getElementById('issuesContainer').innerHTML = '<p class="success-message">✅ No major issues detected!</p>';
+        return;
+    }
+    
+    const html = issues.map((issue, idx) => {
+        const severity = issue.severity || 'medium';
+        const severityClass = `severity-${severity}`;
+        
+        return `
+            <div class="issue-card ${severityClass}">
+                <div class="issue-header">
+                    <span class="issue-number">#${idx + 1}</span>
+                    <span class="issue-type">${issue.type.replace(/_/g, ' ').toUpperCase()}</span>
+                    <span class="issue-severity">${severity.toUpperCase()}</span>
+                </div>
+                <p class="issue-text"><em>"${issue.text}"</em></p>
+                <p class="issue-suggestion"><strong>💡 Suggestion:</strong> ${issue.suggestion}</p>
+            </div>
+        `;
+    }).join('');
+    
+    document.getElementById('issuesContainer').innerHTML = html;
+}
+
+function initializeJournal() {
+    const journal = analysisData.journal_recommendation;
+    
+    const html = `
+        <div class="journal-details">
+            <h3>📰 ${journal.area}</h3>
+            <p><strong>Suitable Research Domain:</strong> ${journal.area}</p>
+            <div class="journal-metrics">
+                ${journal.metrics.map(m => `<span class="metric-badge">${m}</span>`).join('')}
+            </div>
+            <p class="journal-note">This recommendation is based on paper characteristics and journal statistical models.</p>
+        </div>
+    `;
+    
+    document.getElementById('journalCard').innerHTML = html;
+}
+
+function initializeRoadmap() {
+    const issues = analysisData.consistency.issues || [];
+    const rubric = analysisData.rubric_breakdown.scores;
+    
+    let roadmapItems = [];
+    
+    // Add rubric-based improvements
+    Object.entries(rubric).forEach(([dim, score]) => {
+        if (score < 70) {
+            roadmapItems.push({
+                priority: 'high',
+                item: `Improve ${dim.replace(/_/g, ' ')} (current: ${score.toFixed(0)}/100)`
+            });
+        }
+    });
+    
+    // Add issue-based improvements
+    issues.slice(0, 3).forEach(issue => {
+        roadmapItems.push({
+            priority: issue.severity === 'high' ? 'high' : 'medium',
+            item: issue.suggestion
+        });
+    });
+    
+    const html = roadmapItems.map((item, idx) => `
+        <div class="roadmap-item priority-${item.priority}">
+            <span class="roadmap-number">${idx + 1}</span>
+            <span class="roadmap-text">${item.item}</span>
+            <span class="priority-label">${item.priority.toUpperCase()}</span>
+        </div>
+    `).join('');
+    
+    document.getElementById('roadmapContainer').innerHTML = html || '<p>Paper is ready for submission!</p>';
+}
+
+function getColorForScore(score) {
+    if (score >= 80) return '#10b981';
+    if (score >= 60) return '#f59e0b';
+    return '#ef4444';
+}
+
+function exportPDF() {
+    fetch('/export-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(analysisData)
+    })
+    .then(response => response.blob())
+    .then(blob => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `reviewer_report_${new Date().getTime()}.pdf`;
+        a.click();
+    })
+    .catch(error => alert('Failed to export PDF: ' + error));
+}
+</script>
+{% endblock %}

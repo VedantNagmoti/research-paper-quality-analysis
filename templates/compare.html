@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+
+{% block title %}Compare Papers - Quality Analyzer{% endblock %}
+
+{% block content %}
+<section class="compare-container">
+    <h1>📊 Paper Comparison</h1>
+    <p class="compare-subtitle">View how your paper compares to similar papers in the reference corpus</p>
+
+    <div class="comparison-grid">
+        <div class="comparison-paper your-paper">
+            <h2>📝 Your Paper</h2>
+            <div id="yourPaperMetrics" class="paper-metrics"></div>
+        </div>
+
+        <div class="comparison-divider">
+            <div class="divider-line"></div>
+            <span class="divider-label">VS</span>
+            <div class="divider-line"></div>
+        </div>
+
+        <div class="comparison-paper similar-paper">
+            <h2>🔍 Most Similar Paper</h2>
+            <div id="similarPaperMetrics" class="paper-metrics"></div>
+        </div>
+    </div>
+
+    <!-- Comparison Chart -->
+    <div class="chart-container comparison-chart">
+        <h3>Quality Comparison Radar</h3>
+        <canvas id="comparisonRadar"></canvas>
+    </div>
+
+    <!-- Similarity Analysis -->
+    <div class="similarity-section">
+        <h2>📈 Similarity Analysis</h2>
+        <div id="similarityAnalysis" class="similarity-content"></div>
+    </div>
+
+    <!-- Comparative Insights -->
+    <div class="insights-section">
+        <h2>💡 Comparative Insights</h2>
+        <div id="insights" class="insights-content"></div>
+    </div>
+
+    <div class="action-buttons">
+        <button class="btn btn-secondary" onclick="window.location.href='/dashboard'">← Back to Dashboard</button>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let analysisData = JSON.parse(sessionStorage.getItem('analysisData') || '{}');
+
+if (Object.keys(analysisData).length === 0) {
+    document.body.innerHTML = '<div style="text-align: center; padding: 50px;"><h2>No analysis data found.</h2><a href="/">Upload a paper first</a></div>';
+} else {
+    initializeComparison();
+}
+
+function initializeComparison() {
+    const noveltyData = analysisData.novelty_details || {};
+    const similarPapers = noveltyData.similar_papers || [];
+    
+    // Your Paper Metrics
+    const yourMetrics = `
+        <div class="metric-row">
+            <span class="metric-name">Novelty Score</span>
+            <span class="metric-value">${(analysisData.scores.novelty * 100).toFixed(1)}%</span>
+        </div>
+        <div class="metric-row">
+            <span class="metric-name">Grammar Quality</span>
+            <span class="metric-value">${analysisData.scores.grammar.toFixed(1)}/100</span>
+        </div>
+        <div class="metric-row">
+            <span class="metric-name">Structure Score</span>
+            <span class="metric-value">${analysisData.scores.structure.toFixed(1)}%</span>
+        </div>
+        <div class="metric-row">
+            <span class="metric-name">Logical Flow</span>
+            <span class="metric-value">${analysisData.scores.flow.toFixed(1)}/100</span>
+        </div>
+    `;
+    
+    document.getElementById('yourPaperMetrics').innerHTML = yourMetrics;
+    
+    // Most Similar Paper
+    if (similarPapers.length > 0) {
+        const similar = similarPapers[0];
+        const similarMetrics = `
+            <div class="metric-row">
+                <span class="metric-name">Similarity</span>
+                <span class="metric-value">${(similar.similarity * 100).toFixed(1)}%</span>
+            </div>
+            <div class="metric-row">
+                <span class="metric-name">Difference</span>
+                <span class="metric-value">${similar.difference_pct}%</span>
+            </div>
+            <div class="metric-row">
+                <span class="metric-name">Paper ID</span>
+                <span class="metric-value">${similar.id.substring(0, 8)}...</span>
+            </div>
+            <div class="metric-row">
+                <span class="metric-name">Insight</span>
+                <span class="metric-insight">${similar.insight}</span>
+            </div>
+        `;
+        
+        document.getElementById('similarPaperMetrics').innerHTML = similarMetrics;
+    }
+    
+    // Similarity Analysis
+    const similarityPercentage = (analysisData.novelty_details.average_similarity || 0) * 100;
+    const similarityHTML = `
+        <div class="similarity-bar">
+            <div class="similarity-fill" style="width: ${similarityPercentage}%"></div>
+        </div>
+        <p><strong>Average Similarity to Reference Papers: ${similarityPercentage.toFixed(1)}%</strong></p>
+        <p><strong>Novelty Assessment:</strong> ${analysisData.novelty_details.uniqueness_summary || 'Moderate'}</p>
+        <p class="similarity-description">
+            ${getSimilarityDescription(similarityPercentage)}
+        </p>
+    `;
+    
+    document.getElementById('similarityAnalysis').innerHTML = similarityHTML;
+    
+    // Insights
+    const insights = generateInsights(analysisData);
+    const insightsHTML = insights.map(insight => `
+        <div class="insight-item">
+            <h4>${insight.title}</h4>
+            <p>${insight.description}</p>
+        </div>
+    `).join('');
+    
+    document.getElementById('insights').innerHTML = insightsHTML;
+    
+    // Comparison Radar
+    if (similarPapers.length > 0) {
+        drawComparisonRadar();
+    }
+}
+
+function getSimilarityDescription(percentage) {
+    if (percentage > 80) {
+        return "Your paper is very similar to existing work. Focus on highlighting unique aspects and differentiating your contribution.";
+    } else if (percentage > 60) {
+        return "There is notable overlap with prior work in methodology. Make sure to clearly articulate what is new in your approach.";
+    } else if (percentage > 40) {
+        return "Your paper has a distinct approach with some methodological parallels. This is healthy differentiation.";
+    } else {
+        return "Your paper demonstrates significant novelty and originality compared to the reference corpus.";
+    }
+}
+
+function generateInsights(data) {
+    const insights = [];
+    
+    const novelty = data.scores.novelty;
+    if (novelty > 0.7) {
+        insights.push({
+            title: "🌟 High Novelty",
+            description: "Your paper shows strong originality. Ensure you clearly position it relative to prior work in your introduction."
+        });
+    } else if (novelty < 0.3) {
+        insights.push({
+            title: "📚 Build on Existing Work",
+            description: "Your paper is similar to existing literature. Consider deeper analysis, new datasets, or innovative applications."
+        });
+    }
+    
+    const flow = data.scores.flow;
+    if (flow >= 80) {
+        insights.push({
+            title: "✅ Strong Logical Flow",
+            description: "Your paper has excellent coherence from problem → method → results → conclusion."
+        });
+    }
+    
+    const structure = data.scores.structure;
+    if (structure >= 80) {
+        insights.push({
+            title: "📋 Complete Structure",
+            description: "All major sections are present. Ensure each section is substantial and well-developed."
+        });
+    } else {
+        insights.push({
+            title: "⚠️ Missing Sections",
+            description: "Some standard research sections are missing. Consider restructuring your paper."
+        });
+    }
+    
+    const issues = data.consistency.issue_count;
+    if (issues > 5) {
+        insights.push({
+            title: "💡 Claim-Evidence Issues",
+            description: "Multiple claims lack proper evidence or citations. Review the Issues section for recommendations."
+        });
+    }
+    
+    return insights;
+}
+
+function drawComparisonRadar() {
+    const data = analysisData;
+    
+    const dimensions = ['Grammar', 'Structure', 'Flow', 'Novelty', 'Consistency', 'Rubric'];
+    const yourScores = [
+        data.scores.grammar,
+        data.scores.structure,
+        data.scores.flow,
+        data.scores.novelty * 100,
+        data.scores.consistency,
+        data.scores.rubric
+    ];
+    
+    // Reference paper scores (average/baseline)
+    const referenceScores = [75, 80, 70, 65, 70, 72];
+    
+    const ctx = document.getElementById('comparisonRadar').getContext('2d');
+    new Chart(ctx, {
+        type: 'radar',
+        data: {
+            labels: dimensions,
+            datasets: [
+                {
+                    label: 'Your Paper',
+                    data: yourScores,
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    borderWidth: 2,
+                },
+                {
+                    label: 'Typical Paper',
+                    data: referenceScores,
+                    borderColor: '#d1d5db',
+                    backgroundColor: 'rgba(209, 213, 219, 0.1)',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                r: {
+                    max: 100,
+                    ticks: { stepSize: 20 }
+                }
+            },
+            plugins: {
+                legend: { position: 'bottom' }
+            }
+        }
+    });
+}
+</script>
+{% endblock %}

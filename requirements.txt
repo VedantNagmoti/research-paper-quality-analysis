@@ -1,0 +1,12 @@
+flask
+pymupdf
+spacy
+sentence-transformers
+chromadb
+scikit-learn
+pandas
+numpy
+matplotlib
+language-tool-python
+reportlab
+werkzeug

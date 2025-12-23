@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Research Paper - Quality Analyzer{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <div class="hero-content">
+        <h1>📊 Research Paper Quality Analysis System</h1>
+        <p class="hero-subtitle">
+            Analyze your research paper for quality, novelty, structure, and journal suitability using AI & machine learning.
+        </p>
+        <p class="hero-features">
+            <span>✓ Grammar & Language</span>
+            <span>✓ Structural Completeness</span>
+            <span>✓ Novelty & Innovation</span>
+            <span>✓ Logical Flow</span>
+            <span>✓ Claim-Evidence Consistency</span>
+            <span>✓ Journal Recommendations</span>
+        </p>
+    </div>
+</section>
+
+<section class="upload-section">
+    <div class="upload-container">
+        <div class="upload-box" id="uploadBox">
+            <div class="upload-icon">📄</div>
+            <h2>Upload Your Research Paper</h2>
+            <p>Drag and drop your PDF here or click to select</p>
+            <input type="file" id="fileInput" accept=".pdf" style="display: none;">
+            <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">
+                Choose PDF
+            </button>
+        </div>
+
+        <div id="uploadProgress" class="upload-progress" style="display: none;">
+            <div class="progress-spinner"></div>
+            <p>Analyzing your paper...</p>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+        </div>
+
+        <div id="uploadError" class="error-message" style="display: none;"></div>
+    </div>
+</section>
+
+<section class="info-section">
+    <h2>How It Works</h2>
+    <div class="info-grid">
+        <div class="info-card">
+            <div class="info-icon">1️⃣</div>
+            <h3>Extract & Parse</h3>
+            <p>Your PDF is parsed to extract text, sections, and metadata securely.</p>
+        </div>
+        <div class="info-card">
+            <div class="info-icon">2️⃣</div>
+            <h3>Multi-Dimensional Analysis</h3>
+            <p>Grammar, structure, novelty, flow, and claim-evidence checks run in parallel.</p>
+        </div>
+        <div class="info-card">
+            <div class="info-icon">3️⃣</div>
+            <h3>Comparative Intelligence</h3>
+            <p>Your paper is compared against embeddings of thousands of papers.</p>
+        </div>
+        <div class="info-card">
+            <div class="info-icon">4️⃣</div>
+            <h3>Comprehensive Report</h3>
+            <p>Get structured feedback, journal recommendations, and improvement roadmap.</p>
+        </div>
+    </div>
+</section>
+
+<section class="faq-section">
+    <h2>Frequently Asked Questions</h2>
+    <div class="faq-container">
+        <details class="faq-item">
+            <summary>What file formats are supported?</summary>
+            <p>Currently, we support PDF files. Maximum file size is 50MB.</p>
+        </details>
+        <details class="faq-item">
+            <summary>Is my paper kept private?</summary>
+            <p>Your papers are analyzed locally and not stored on our servers. Embeddings are only used for novelty comparison.</p>
+        </details>
+        <details class="faq-item">
+            <summary>How accurate are the scores?</summary>
+            <p>Our system uses peer-reviewed rubrics, NLP models, and machine learning. Scores should be viewed as indicators, not absolutes. Always consult domain experts.</p>
+        </details>
+        <details class="faq-item">
+            <summary>Can I export the report?</summary>
+            <p>Yes! After analysis, you can download a comprehensive PDF reviewer report.</p>
+        </details>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const uploadBox = document.getElementById('uploadBox');
+const fileInput = document.getElementById('fileInput');
+const uploadProgress = document.getElementById('uploadProgress');
+const uploadError = document.getElementById('uploadError');
+
+// Drag and drop
+uploadBox.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadBox.style.borderColor = '#3b82f6';
+    uploadBox.style.backgroundColor = '#eff6ff';
+});
+
+uploadBox.addEventListener('dragleave', () => {
+    uploadBox.style.borderColor = '#d1d5db';
+    uploadBox.style.backgroundColor = '#f9fafb';
+});
+
+uploadBox.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        fileInput.files = files;
+        handleFileUpload();
+    }
+});
+
+fileInput.addEventListener('change', handleFileUpload);
+
+function handleFileUpload() {
+    const file = fileInput.files[0];
+    
+    if (!file) return;
+    
+    if (file.type !== 'application/pdf') {
+        showError('Please upload a PDF file.');
+        return;
+    }
+    
+    if (file.size > 50 * 1024 * 1024) {
+        showError('File is too large. Maximum size is 50MB.');
+        return;
+    }
+    
+    uploadError.style.display = 'none';
+    uploadBox.style.display = 'none';
+    uploadProgress.style.display = 'block';
+    
+    analyzeFile(file);
+}
+
+function analyzeFile(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    // Simulate progress
+    let progress = 0;
+    const progressInterval = setInterval(() => {
+        progress += Math.random() * 30;
+        if (progress > 90) progress = 90;
+        document.getElementById('progressFill').style.width = progress + '%';
+    }, 200);
+    
+    fetch('/analyze', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => {
+        clearInterval(progressInterval);
+        if (!response.ok) {
+            return response.json().then(data => {
+                throw new Error(data.error || 'Analysis failed');
+            });
+        }
+        return response.json();
+    })
+    .then(data => {
+        document.getElementById('progressFill').style.width = '100%';
+        // Store data and redirect
+        sessionStorage.setItem('analysisData', JSON.stringify(data));
+        setTimeout(() => {
+            window.location.href = '/dashboard';
+        }, 800);
+    })
+    .catch(error => {
+        clearInterval(progressInterval);
+        uploadProgress.style.display = 'none';
+        uploadBox.style.display = 'block';
+        showError(error.message);
+    });
+}
+
+function showError(message) {
+    uploadError.textContent = '❌ ' + message;
+    uploadError.style.display = 'block';
+}
+</script>
+{% endblock %}
